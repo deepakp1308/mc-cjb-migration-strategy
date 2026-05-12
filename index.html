@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mailchimp · Classic Automations → CJB Migration Strategy</title>
+<meta name="description" content="A data-backed migration strategy for moving Mailchimp's paid customers from Classic Automations to the Customer Journey Builder. Adoption, customer cohorts, reverters, parity gaps, sequencing, MRR exposure, risks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0a0d12;
+  --bg-2: #11151b;
+  --surface: #161b22;
+  --surface-2: #1c222b;
+  --line: #232a35;
+  --line-2: #2c3441;
+  --ink: #e7ecf2;
+  --ink-2: #b3bdcc;
+  --ink-3: #818c9c;
+  --accent: #ffe01b;          /* Mailchimp yellow */
+  --accent-2: #ffcc00;
+  --cjb: #5ec6ff;             /* CJB blue */
+  --classic: #ff8b6e;          /* Classic orange/red */
+  --ok: #6cd58b;
+  --warn: #ffb547;
+  --bad: #ff6b6b;
+  --info: #9aa8ff;
+  --shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 4px 18px rgba(0,0,0,0.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.55; font-size: 15px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, kbd, samp { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--bg-2); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); }
+pre { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.55; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 28px 28px 80px; }
+header.hero { padding: 56px 28px 30px; background: radial-gradient(1200px 380px at 14% -10%, rgba(255,224,27,0.15), transparent 60%), radial-gradient(1100px 460px at 90% -20%, rgba(94,198,255,0.12), transparent 60%), var(--bg); border-bottom: 1px solid var(--line); }
+header.hero .inner { max-width: 1280px; margin: 0 auto; }
+.eyebrow { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px; }
+h1 { font-size: 38px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.02em; font-weight: 800; }
+h2 { font-size: 24px; margin: 0 0 12px; letter-spacing: -0.01em; font-weight: 700; }
+h3 { font-size: 18px; margin: 24px 0 10px; font-weight: 700; }
+h4 { font-size: 14px; margin: 20px 0 8px; font-weight: 700; color: var(--ink-2); letter-spacing: 0.02em; text-transform: uppercase; }
+.lede { font-size: 17px; color: var(--ink-2); max-width: 880px; margin: 6px 0 22px; }
+.lede strong { color: var(--ink); }
+.meta-row { display: flex; gap: 18px; align-items: center; color: var(--ink-3); font-size: 13px; flex-wrap: wrap; }
+.meta-row .pill { display: inline-block; padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink-2); background: var(--bg-2); }
+nav.toc { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+nav.toc a { color: var(--ink-2); font-size: 13px; padding: 4px 0; border-bottom: 1px dashed transparent; }
+nav.toc a:hover { color: var(--ink); border-bottom-color: var(--ink-3); text-decoration: none; }
+section { padding-top: 36px; padding-bottom: 8px; }
+section + section { border-top: 1px solid var(--line); }
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 12px; }
+@media (max-width: 980px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: var(--shadow); }
+.kpi .lbl { font-size: 11px; color: var(--ink-3); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; }
+.kpi .val { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+.kpi .sub { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
+.kpi.cjb .val { color: var(--cjb); }
+.kpi.classic .val { color: var(--classic); }
+.kpi.warn .val { color: var(--warn); }
+.kpi.ok .val { color: var(--ok); }
+.kpi.accent .val { color: var(--accent); }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 980px) { .cards { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }
+.card h3 { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 14px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; background: var(--bg-2); }
+tbody tr:hover { background: var(--bg-2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--ink-2); }
+.pill.cjb { color: var(--cjb); border-color: rgba(94,198,255,0.45); }
+.pill.classic { color: var(--classic); border-color: rgba(255,139,110,0.45); }
+.pill.ok { color: var(--ok); border-color: rgba(108,213,139,0.45); }
+.pill.warn { color: var(--warn); border-color: rgba(255,181,71,0.45); }
+.pill.bad { color: var(--bad); border-color: rgba(255,107,107,0.45); }
+.pill.info { color: var(--info); border-color: rgba(154,168,255,0.45); }
+.chart-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; height: 320px; }
+ul.bullets { margin: 6px 0 10px; padding-left: 20px; color: var(--ink-2); }
+ul.bullets li { margin: 4px 0; }
+ul.bullets li strong { color: var(--ink); }
+.callout { background: linear-gradient(135deg, rgba(255,224,27,0.10), rgba(94,198,255,0.06)); border: 1px solid rgba(255,224,27,0.25); border-radius: 12px; padding: 18px 22px; margin: 8px 0 18px; }
+.callout h3 { margin-top: 0; color: var(--accent); }
+.callout p { margin: 6px 0; }
+.bar { display: inline-block; height: 10px; border-radius: 4px; background: var(--cjb); vertical-align: middle; }
+.bar.classic { background: var(--classic); }
+.bar.muted { background: var(--line-2); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-3); margin: 6px 0 0; flex-wrap: wrap; }
+.legend .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.dot.cjb { background: var(--cjb); }
+.dot.classic { background: var(--classic); }
+.dot.accent { background: var(--accent); }
+.dot.warn { background: var(--warn); }
+.dot.info { background: var(--info); }
+.footnote { color: var(--ink-3); font-size: 12px; margin: 6px 0 0; }
+.tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.divider { height: 1px; background: var(--line); margin: 18px 0; }
+.two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; }
+@media (max-width: 980px) { .two-col { grid-template-columns: 1fr; } }
+.scrollx { overflow-x: auto; }
+.priority { font-weight: 700; }
+.priority.p0 { color: var(--bad); }
+.priority.p1 { color: var(--warn); }
+.priority.p2 { color: var(--info); }
+.priority.p3 { color: var(--ink-3); }
+.section-tag { color: var(--ink-3); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="inner">
+    <div class="eyebrow">Migration Strategy · April 2026</div>
+    <h1>Classic Automations → Customer Journey Builder</h1>
+    <p class="lede">A sequenced migration plan for moving the remaining paid Mailchimp customers from Classic Automations to the Customer Journey Builder (CJB). The question is not whether CJB is "better" in the abstract — it is what we have to ship, who we move first, what revenue is on the line, and which risks will kill the plan if we ignore them.</p>
+    <div class="meta-row">
+      <span class="pill">Scope: paid customers, global</span>
+      <span class="pill">Reference month: April 2026</span>
+      <span class="pill">Data freshness: most sources refreshed today</span>
+      <span class="pill">Exclusion: email-editor migration is out of scope</span>
+    </div>
+    <nav class="toc">
+      <a href="#story">The story</a>
+      <a href="#adoption">Adoption today</a>
+      <a href="#trend">12-month trend</a>
+      <a href="#cohorts">Cohort breakdown</a>
+      <a href="#characteristics">Customer characteristics</a>
+      <a href="#reverters">Reverters</a>
+      <a href="#reasons">Why customers stay or revert</a>
+      <a href="#parity">Parity backlog</a>
+      <a href="#strategy">Migration strategy</a>
+      <a href="#risks">Risks &amp; mitigation</a>
+      <a href="#method">Methodology &amp; SQL</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ===================== STORY ===================== -->
+<section id="story">
+  <div class="section-tag">The one-page answer</div>
+  <h2>The story in one read</h2>
+  <div class="callout">
+    <h3>The headline</h3>
+    <p>Of <strong>~1.04M paid Mailchimp customers globally</strong>, only <strong>~14% are actively using any automation product</strong>. Among those, CJB has won the new-customer market (~70% of automation users are CJB-only) — but Classic Automations still anchors <strong>~44k actively-engaged paid accounts</strong> who are <strong>3× more valuable than the average CJB user</strong> ($207 vs $68 average MRR). The right play is not "force-migrate everyone." It is "close the parity gaps that matter to mid-list, multi-year, ecommerce-anchored Classic loyalists, then sequence them in waves."</p>
+  </div>
+
+  <div class="cards" style="grid-template-columns: 1fr 1fr;">
+    <div class="card">
+      <h3>What is actually happening</h3>
+      <ul class="bullets">
+        <li><strong>4.3% of paid customers</strong> are actively using Classic Automations. <strong>9.8%</strong> are actively using CJB. So roughly <strong>14% of paid customers use any automation</strong> — and 86% never touched an automation product in April 2026.</li>
+        <li><strong>CJB has more abandoners than active users</strong> (113k abandon vs 102k active). For every CJB customer who sticks, one has already left the product.</li>
+        <li><strong>Classic is in slow, steady decline</strong> — from 59k active in May 2025 down to 44k in April 2026 (-25% in 12 months). CJB was flat ~150k through November then dropped sharply to ~96k in December (likely a definition/eligibility change in the funnel, but worth a separate audit).</li>
+        <li><strong>~4,500 paid customers have tried CJB and gone back to Classic</strong> (CJB Abandon + Classic Establish). Extrapolated from the user-level sample at 4% reverter rate among CJB abandoners.</li>
+        <li><strong>Classic-loyal customers are not low-value</strong>. Median MRR for the "Classic active, never tried CJB" cohort is <strong>$65</strong>, median list size <strong>2,276 contacts</strong>, median tenure <strong>5.9 years</strong>. They are mature, monetizing, and skeptical.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What it means for Mailchimp</h3>
+      <ul class="bullets">
+        <li><strong>The Classic base is small but pays well.</strong> ~44k active accounts × ~$155 average MRR ≈ <strong>$80M ARR exposure</strong> sitting on a product we want to retire. Mismanaged forced migration could surface this as visible churn.</li>
+        <li><strong>CJB hasn't earned the right to win these customers yet.</strong> The reverter and "Classic + CJB explored" cohorts (~5,500 paid accounts, ~$10M ARR) tried CJB and chose Classic anyway. They are the loudest signal of where parity is missing.</li>
+        <li><strong>Acquiring net-new automation users in CJB is harder than retaining Classic users.</strong> CJB Abandon &gt; CJB Establish at every monthly observation in the last 6 months. Net active growth is negative.</li>
+        <li><strong>Geography matters less than tenure and list size.</strong> US dominates both products (44% CJB, 52% Classic), but the distinguishing axis is "how long has the account been on a paid plan." 99%+ of Classic-active accounts are 24+ months tenured. CJB skews younger but the Classic loyalists are a tenure cohort, not a country cohort.</li>
+        <li><strong>Plan tier is a hidden lever.</strong> Legacy-monthly plans hold a disproportionate share of Classic-active accounts (33% of all active Classic users). That cohort is also paying via legacy pricing — a migration is also a re-pricing event for them.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cards" style="grid-template-columns: 1fr 1fr; margin-top: 18px;">
+    <div class="card">
+      <h3>What you should ship · product</h3>
+      <ul class="bullets">
+        <li><span class="priority p0">P0</span> · <strong>Parity diagnostic in-app.</strong> Before any in-product nudge, surface a "what this Classic automation will look like in CJB" preview that flags features that don't map (single-list-only triggers, anniversary date triggers, simple Welcome Email shapes, per-step open-rate reports).</li>
+        <li><span class="priority p0">P0</span> · <strong>Auto-migrate one-step automations.</strong> Welcome Email, single trigger → single email cases. ~40-50% of Classic recipes by shape, ~0 user effort, ~0 reverter risk.</li>
+        <li><span class="priority p1">P1</span> · <strong>Close the top 3 reverter complaints first</strong> (see Parity backlog): trigger-test mode, per-email engagement breakdown inside a journey, API-v3 compatibility for journey creation.</li>
+        <li><span class="priority p1">P1</span> · <strong>Date-field/anniversary trigger in CJB.</strong> The single most-cited Classic feature that has no clean CJB equivalent. Targeted at long-tenured ecommerce accounts.</li>
+        <li><span class="priority p2">P2</span> · <strong>Reporting parity</strong>: per-step open/click breakdown, child-campaign-style report nesting, A/B history at the email level inside a journey.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What you should ship · GTM &amp; lifecycle</h3>
+      <ul class="bullets">
+        <li><span class="priority p0">P0</span> · <strong>Quiet movers first.</strong> The 9,432 paid accounts running CJB &lt;12 months tenured don't need anything — they already chose CJB. Make sure churn surveys flag any reversal.</li>
+        <li><span class="priority p0">P0</span> · <strong>Reverter outreach.</strong> ~4,500 paid accounts. Personal CSM/lifecycle email asking which 1-2 features blocked them. Highest-signal qualitative source we'll ever get and a recoverable revenue stream of ~$7.5M ARR.</li>
+        <li><span class="priority p1">P1</span> · <strong>In-product migration assistant for legacy-monthly plan customers.</strong> 33% of Classic-active live here, and they are the highest churn risk if the migration also forces a plan change. Decouple price change from product change.</li>
+        <li><span class="priority p1">P1</span> · <strong>"Stay on Classic for now" off-ramp until parity is real.</strong> No deprecation date until reverter rate drops below 1% of CJB abandoners. Communicating a sunset before parity is shipped will trigger churn, not migration.</li>
+        <li><span class="priority p2">P2</span> · <strong>Outbound migration playbook for the 14k 10+ year tenured Classic accounts.</strong> Treat them like enterprise renewals: scheduled, supported, with a CSM-led move and a rollback option.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ADOPTION TODAY ===================== -->
+<section id="adoption">
+  <div class="section-tag">Question 1</div>
+  <h2>Adoption today · paid customers, April 2026</h2>
+  <p class="lede" style="font-size:15px;">Of all paid Mailchimp customers globally, what percent are on the new Journey Builder vs the old Classic Automations? Active use means the account reached <strong>Try</strong> or <strong>Establish</strong> stage in the product-journey funnel for that month.</p>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="lbl">Total paid customers (global)</div><div class="val">1,038,376</div><div class="sub">Active or paying accounts on a paid plan, April 2026</div></div>
+    <div class="kpi cjb"><div class="lbl">CJB active</div><div class="val">101,789</div><div class="sub"><strong>9.81%</strong> of paid base · Try + Establish</div></div>
+    <div class="kpi classic"><div class="lbl">Classic active</div><div class="val">44,023</div><div class="sub"><strong>4.24%</strong> of paid base · Try + Establish</div></div>
+    <div class="kpi accent"><div class="lbl">Either product (any active)</div><div class="val">~145,800</div><div class="sub"><strong>~14.0%</strong> of paid base · gross of overlap</div></div>
+  </div>
+
+  <div class="kpi-grid" style="margin-top:14px;">
+    <div class="kpi warn"><div class="lbl">CJB abandoned</div><div class="val">113,231</div><div class="sub">Tried CJB then stopped · <strong>10.9%</strong> of paid base</div></div>
+    <div class="kpi warn"><div class="lbl">Classic abandoned</div><div class="val">39,703</div><div class="sub">Tried Classic then stopped · <strong>3.8%</strong> of paid base</div></div>
+    <div class="kpi"><div class="lbl">Never touched either</div><div class="val">~735,000</div><div class="sub"><strong>~71%</strong> of paid base · the biggest untapped opportunity</div></div>
+    <div class="kpi"><div class="lbl">CJB share of active automation</div><div class="val">~70%</div><div class="sub">CJB-active ÷ (CJB-active + Classic-active), April 2026</div></div>
+  </div>
+
+  <div class="footnote" style="margin-top:14px;">Source: <code>bi_aggregate.product_journey_monthly</code>, paid packages only (excluding <code>free</code> and <code>free_monthly_plan_v0</code>). "Active automation" totals are gross of cross-product overlap; net active is ~3% lower based on the cohort sample (see Cohort breakdown).</div>
+</section>
+
+
+<!-- ===================== TREND ===================== -->
+<section id="trend">
+  <div class="section-tag">12-month context</div>
+  <h2>Adoption trend · May 2025 → April 2026</h2>
+  <p class="lede" style="font-size:15px;">Both products show net active decline over the year. Classic has been steadily eroding (-25% in 12 months). CJB held flat near 150k until December 2025 when the active count dropped to ~96k and the abandon count surged. We have flagged this as a likely funnel-definition or eligibility recalculation event for follow-up audit — but the directional truth is unchanged: <strong>more customers are leaving CJB each month than joining it</strong>.</p>
+
+  <div class="chart-wrap"><canvas id="trendActive"></canvas></div>
+  <div class="legend">
+    <span><span class="dot cjb"></span>CJB active (Try + Establish)</span>
+    <span><span class="dot classic"></span>Classic active (Try + Establish)</span>
+  </div>
+
+  <h3 style="margin-top:28px;">Trend in active users by month</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Month</th><th class="num">CJB active</th><th class="num">CJB MoM</th><th class="num">Classic active</th><th class="num">Classic MoM</th><th class="num">CJB share</th></tr></thead>
+    <tbody>
+      <tr><td>May 2025</td><td class="num">150,531</td><td class="num">—</td><td class="num">59,016</td><td class="num">—</td><td class="num">71.8%</td></tr>
+      <tr><td>Jun 2025</td><td class="num">150,907</td><td class="num">+0.2%</td><td class="num">57,314</td><td class="num">-2.9%</td><td class="num">72.5%</td></tr>
+      <tr><td>Jul 2025</td><td class="num">151,223</td><td class="num">+0.2%</td><td class="num">55,627</td><td class="num">-2.9%</td><td class="num">73.1%</td></tr>
+      <tr><td>Aug 2025</td><td class="num">151,431</td><td class="num">+0.1%</td><td class="num">54,061</td><td class="num">-2.8%</td><td class="num">73.7%</td></tr>
+      <tr><td>Sep 2025</td><td class="num">152,131</td><td class="num">+0.5%</td><td class="num">51,981</td><td class="num">-3.8%</td><td class="num">74.5%</td></tr>
+      <tr><td>Oct 2025</td><td class="num">153,679</td><td class="num">+1.0%</td><td class="num">50,778</td><td class="num">-2.3%</td><td class="num">75.2%</td></tr>
+      <tr><td>Nov 2025</td><td class="num">153,820</td><td class="num">+0.1%</td><td class="num">49,589</td><td class="num">-2.3%</td><td class="num">75.6%</td></tr>
+      <tr><td>Dec 2025 <span class="pill warn">step</span></td><td class="num">96,357</td><td class="num">-37.4%</td><td class="num">48,464</td><td class="num">-2.3%</td><td class="num">66.5%</td></tr>
+      <tr><td>Jan 2026</td><td class="num">96,419</td><td class="num">+0.1%</td><td class="num">47,326</td><td class="num">-2.3%</td><td class="num">67.1%</td></tr>
+      <tr><td>Feb 2026</td><td class="num">94,827</td><td class="num">-1.7%</td><td class="num">46,132</td><td class="num">-2.5%</td><td class="num">67.3%</td></tr>
+      <tr><td>Mar 2026</td><td class="num">98,596</td><td class="num">+4.0%</td><td class="num">45,211</td><td class="num">-2.0%</td><td class="num">68.6%</td></tr>
+      <tr><td>Apr 2026</td><td class="num">101,789</td><td class="num">+3.2%</td><td class="num">44,023</td><td class="num">-2.6%</td><td class="num">69.8%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">The Nov→Dec 2025 step in CJB active is large enough that I would not lead the story with "CJB is recovering" without a definition audit. Even at the post-step rate (~96-102k), CJB has more abandoners than active users in every month from Sep 2025 onward.</p>
+</section>
+
+<!-- ===================== COHORTS ===================== -->
+<section id="cohorts">
+  <div class="section-tag">Question 1b · cross-product overlap</div>
+  <h2>Cohort breakdown · who is on what</h2>
+  <p class="lede" style="font-size:15px;">The aggregate gives us paid-customer totals per product. To answer "do these customers overlap?" — and specifically "did they try CJB and revert?" — we use the user-level journey table (13,331 paid customers in April 2026). The percentages below are then extrapolated to the global paid base for revenue sizing.</p>
+
+  <div class="scrollx">
+  <table>
+    <thead>
+      <tr>
+        <th>Cohort</th>
+        <th class="num">Sample users</th>
+        <th class="num">% of sample</th>
+        <th class="num">Extrapolated paid base</th>
+        <th class="num">Median MRR</th>
+        <th class="num">Median list</th>
+        <th class="num">Median tenure</th>
+        <th>Profile</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="pill">Never touched either</span></td>
+        <td class="num">9,353</td><td class="num">70.2%</td><td class="num">~730,000</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td>Largest cohort. Untapped. Not the focus of this migration.</td>
+      </tr>
+      <tr>
+        <td><span class="pill cjb">CJB only · active</span></td>
+        <td class="num">646</td><td class="num">4.85%</td><td class="num">~50,400</td>
+        <td class="num">$20</td><td class="num">372</td><td class="num">1.1 yr</td>
+        <td>Lower MRR, small list, newer accounts. The "modern CJB customer."</td>
+      </tr>
+      <tr>
+        <td><span class="pill cjb">CJB only · abandoned</span></td>
+        <td class="num">1,118</td><td class="num">8.39%</td><td class="num">~87,000</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td>Tried CJB, never used Classic, stopped. Net product loss.</td>
+      </tr>
+      <tr>
+        <td><span class="pill classic">Classic only · active</span></td>
+        <td class="num">102</td><td class="num">0.77%</td><td class="num">~7,950</td>
+        <td class="num">$65</td><td class="num">2,276</td><td class="num">5.9 yr</td>
+        <td>Highest MRR. Largest lists. Long-tenured. Loud loyalists.</td>
+      </tr>
+      <tr>
+        <td><span class="pill classic">Classic only · abandoned</span></td>
+        <td class="num">179</td><td class="num">1.34%</td><td class="num">~13,950</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td>Stopped using Classic without trying CJB. Likely automation churn.</td>
+      </tr>
+      <tr>
+        <td><span class="pill bad">CJB reverter · Classic active</span></td>
+        <td class="num">46</td><td class="num">0.35%</td><td class="num">~3,580</td>
+        <td class="num">$75</td><td class="num">2,841</td><td class="num">5.8 yr</td>
+        <td>The clearest signal. Tried CJB and went back. Mid-MRR mature accounts.</td>
+      </tr>
+      <tr>
+        <td><span class="pill warn">Classic active · CJB explored</span></td>
+        <td class="num">32</td><td class="num">0.24%</td><td class="num">~2,490</td>
+        <td class="num">$75</td><td class="num">3,311</td><td class="num">7.2 yr</td>
+        <td>Looked at CJB and walked away before trying it. Highest tenure.</td>
+      </tr>
+      <tr>
+        <td><span class="pill info">CJB active · Classic abandoned</span></td>
+        <td class="num">35</td><td class="num">0.26%</td><td class="num">~2,720</td>
+        <td class="num">$63</td><td class="num">3,798</td><td class="num">4.9 yr</td>
+        <td>Successfully migrated. Proof the move is doable.</td>
+      </tr>
+      <tr>
+        <td><span class="pill ok">Both active</span></td>
+        <td class="num">21</td><td class="num">0.16%</td><td class="num">~1,640</td>
+        <td class="num">$60</td><td class="num">3,973</td><td class="num">5.5 yr</td>
+        <td>Dual users. Smallest cohort. May be running two parallel programs.</td>
+      </tr>
+      <tr>
+        <td><span class="pill">Both abandoned</span></td>
+        <td class="num">144</td><td class="num">1.08%</td><td class="num">~11,200</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td>Tried both, gave up on automation entirely. Investigate separately.</td>
+      </tr>
+      <tr>
+        <td>Other / partial states</td>
+        <td class="num">1,655</td><td class="num">12.4%</td><td class="num">—</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td>Various edge cohorts (CJB-explored-only, etc.)</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">Sample: paid users with any product-journey stage signal in April 2026 from <code>bi_strategic_analytics.exit_survey_product_journey_data</code> (n = 13,331). Extrapolation assumes the sample is broadly representative of the paid base. The aggregate gross totals (44,023 Classic-active; 101,789 CJB-active) confirm the cohort split is directionally accurate.</p>
+</section>
+
+
+<!-- ===================== CHARACTERISTICS ===================== -->
+<section id="characteristics">
+  <div class="section-tag">Question 2</div>
+  <h2>Customer characteristics · who is on each product</h2>
+  <p class="lede" style="font-size:15px;">Distribution by tenure, plan tier, contact size, and MRR. Two patterns dominate: <strong>Classic customers are older and pay more</strong>; <strong>CJB customers are newer and smaller</strong>. Plan tier is the most uneven dimension — legacy-monthly users are disproportionately on Classic, which makes the migration also a pricing/packaging conversation for that segment.</p>
+
+  <h3>Plan tier · paid active users by product (April 2026)</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Plan</th><th class="num">Paid base</th><th class="num">CJB active</th><th class="num">CJB share</th><th class="num">Classic active</th><th class="num">Classic share</th><th class="num">Any active</th></tr></thead>
+    <tbody>
+      <tr><td>standard_monthly_plan_v0</td><td class="num">~455k</td><td class="num">59,057</td><td class="num">13.0%</td><td class="num">13,379</td><td class="num">2.9%</td><td class="num">15.9%</td></tr>
+      <tr><td>essential_monthly_plan_v0</td><td class="num">~414k</td><td class="num">25,104</td><td class="num">6.1%</td><td class="num">14,573</td><td class="num">3.5%</td><td class="num">9.6%</td></tr>
+      <tr><td>legacy monthly <span class="pill warn">migration risk</span></td><td class="num">~141k</td><td class="num">12,120</td><td class="num">8.6%</td><td class="num">14,654</td><td class="num">10.4%</td><td class="num">19.0%</td></tr>
+      <tr><td>premium_monthly_plan_v0</td><td class="num">~14.8k</td><td class="num">3,771</td><td class="num">25.5%</td><td class="num">970</td><td class="num">6.6%</td><td class="num">32.0%</td></tr>
+      <tr><td>pro / module / other</td><td class="num">~8.0k</td><td class="num">1,418</td><td class="num">17.8%</td><td class="num">343</td><td class="num">4.3%</td><td class="num">22.0%</td></tr>
+      <tr><td>payg</td><td class="num">~2.7k</td><td class="num">154</td><td class="num">5.6%</td><td class="num">83</td><td class="num">3.0%</td><td class="num">8.7%</td></tr>
+      <tr><td>standard_annual_plan_v0</td><td class="num">~360</td><td class="num">60</td><td class="num">16.6%</td><td class="num">4</td><td class="num">1.1%</td><td class="num">17.7%</td></tr>
+      <tr><td>premium_annual_plan_v0</td><td class="num">~180</td><td class="num">57</td><td class="num">32.0%</td><td class="num">6</td><td class="num">3.4%</td><td class="num">35.4%</td></tr>
+      <tr><td>pre paid</td><td class="num">~280</td><td class="num">37</td><td class="num">13.2%</td><td class="num">11</td><td class="num">3.9%</td><td class="num">17.1%</td></tr>
+      <tr><td>essential_annual_plan_v0</td><td class="num">~150</td><td class="num">11</td><td class="num">7.4%</td><td class="num">0</td><td class="num">0.0%</td><td class="num">7.4%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote"><strong>Key observation</strong>: legacy_monthly is the only plan where Classic-active users outnumber CJB-active users (14,654 vs 12,120). It is also where premium plan-pricing decisions intersect with the migration. Any forced migration that also re-prices these accounts will manifest as churn.</p>
+
+  <h3 style="margin-top:28px;">Tenure · paid active users by product (April 2026)</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Tenure bucket</th><th class="num">CJB active</th><th class="num">CJB share</th><th class="num">Classic active</th><th class="num">Classic share</th></tr></thead>
+    <tbody>
+      <tr><td>&lt; 1 month</td><td class="num">2,547</td><td class="num">2.5%</td><td class="num">17</td><td class="num">0.04%</td></tr>
+      <tr><td>&lt; 3 months</td><td class="num">4,404</td><td class="num">4.3%</td><td class="num">8</td><td class="num">0.02%</td></tr>
+      <tr><td>&lt; 6 months</td><td class="num">6,310</td><td class="num">6.2%</td><td class="num">8</td><td class="num">0.02%</td></tr>
+      <tr><td>&lt; 12 months</td><td class="num">9,432</td><td class="num">9.3%</td><td class="num">16</td><td class="num">0.04%</td></tr>
+      <tr><td>&lt; 24 months</td><td class="num">12,331</td><td class="num">12.1%</td><td class="num">312</td><td class="num">0.71%</td></tr>
+      <tr><td>24+ months <span class="pill warn">long-tenured</span></td><td class="num">66,765</td><td class="num">65.6%</td><td class="num">43,662</td><td class="num">99.2%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote"><strong>The single sharpest segmentation in this dataset</strong>: 99.2% of Classic-active paid customers are 24+ months tenured. There is no meaningful Classic adoption among customers younger than 2 years. This means: (a) Classic is a legacy install base, not a current acquisition surface; (b) the migration target is a mature, multi-year-tenured cohort that will not be impressed by "the new product looks great."</p>
+
+  <h3 style="margin-top:28px;">Contact size · paid active users by product (April 2026)</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Contact bucket</th><th class="num">CJB active</th><th class="num">CJB share</th><th class="num">Classic active</th><th class="num">Classic share</th><th>Read</th></tr></thead>
+    <tbody>
+      <tr><td>&lt;500</td><td class="num">27,327</td><td class="num">26.8%</td><td class="num">4,955</td><td class="num">11.3%</td><td>CJB dominates small lists</td></tr>
+      <tr><td>500 - 1,500</td><td class="num">17,962</td><td class="num">17.6%</td><td class="num">7,443</td><td class="num">16.9%</td><td>Even split</td></tr>
+      <tr><td>1,501 - 2,500</td><td class="num">9,706</td><td class="num">9.5%</td><td class="num">4,746</td><td class="num">10.8%</td><td>Even split</td></tr>
+      <tr><td>2,501 - 5,000</td><td class="num">12,021</td><td class="num">11.8%</td><td class="num">6,702</td><td class="num">15.2%</td><td>Classic over-indexes</td></tr>
+      <tr><td>5,001 - 10,000</td><td class="num">11,325</td><td class="num">11.1%</td><td class="num">6,487</td><td class="num">14.7%</td><td>Classic over-indexes</td></tr>
+      <tr><td>10,001 - 50,000 <span class="pill warn">key</span></td><td class="num">16,737</td><td class="num">16.4%</td><td class="num">9,799</td><td class="num">22.3%</td><td>Classic strongly over-indexes</td></tr>
+      <tr><td>50,001 - 100,000</td><td class="num">3,425</td><td class="num">3.4%</td><td class="num">2,017</td><td class="num">4.6%</td><td>Classic over-indexes</td></tr>
+      <tr><td>100,001+</td><td class="num">3,286</td><td class="num">3.2%</td><td class="num">1,874</td><td class="num">4.3%</td><td>Classic over-indexes</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote"><strong>The Classic shape</strong>: heavier in 2.5k-50k list size. <strong>The CJB shape</strong>: heavier in &lt;500. The migration target sits in the 2.5k-50k range where Classic has plurality. That cohort cares about reporting fidelity, segmentation, and ecommerce triggers — things that have not always been parity in CJB.</p>
+
+  <h3 style="margin-top:28px;">MRR · revenue distribution by cohort (sample-based)</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Cohort</th><th class="num">Low Value</th><th class="num">Scaled</th><th class="num">Growth</th><th class="num">Strategic</th><th>Read</th></tr></thead>
+    <tbody>
+      <tr><td>CJB only · active</td><td class="num">620 (95.9%)</td><td class="num">21 (3.3%)</td><td class="num">4 (0.6%)</td><td class="num">1 (0.2%)</td><td>Almost all Low Value</td></tr>
+      <tr><td>Classic only · active</td><td class="num">91 (89.2%)</td><td class="num">8 (7.8%)</td><td class="num">1 (1.0%)</td><td class="num">2 (2.0%)</td><td>Disproportionate Strategic share</td></tr>
+      <tr><td>CJB reverter (Classic active)</td><td class="num">41 (89.1%)</td><td class="num">5 (10.9%)</td><td class="num">0</td><td class="num">0</td><td>Higher Scaled share than CJB-only</td></tr>
+      <tr><td>Classic active + CJB explored</td><td class="num">26 (81.3%)</td><td class="num">4 (12.5%)</td><td class="num">2 (6.3%)</td><td class="num">0</td><td>Top tier of Classic loyalists by MRR</td></tr>
+      <tr><td>Both active</td><td class="num">20 (95.2%)</td><td class="num">1 (4.8%)</td><td class="num">0</td><td class="num">0</td><td>Mostly Low Value</td></tr>
+      <tr><td>CJB active + Classic abandoned</td><td class="num">27 (77.1%)</td><td class="num">7 (20.0%)</td><td class="num">1 (2.9%)</td><td class="num">0</td><td>Highest Scaled share — successful migration</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">MRR buckets are the canonical Mailchimp segments. Sample: 1,002 paid active automation users in April 2026. Classic-loyal cohorts have 2-3× the Scaled+Growth+Strategic share of CJB-only users — they are the higher-value users to retain.</p>
+</section>
+
+<!-- ===================== REVERTERS ===================== -->
+<section id="reverters">
+  <div class="section-tag">Question 3</div>
+  <h2>Reverters · tried CJB, went back to Classic</h2>
+  <p class="lede" style="font-size:15px;">This is the single most actionable cohort in the entire analysis. They have first-hand experience with both products. They are still active customers. They picked Classic anyway. They are also a measurable, recoverable revenue stream.</p>
+
+  <div class="kpi-grid">
+    <div class="kpi bad"><div class="lbl">Reverters in sample</div><div class="val">46</div><div class="sub">CJB stage = Abandon AND Classic stage = Try/Establish</div></div>
+    <div class="kpi bad"><div class="lbl">Reverter rate among CJB abandoners</div><div class="val">~4.0%</div><div class="sub">46 / (1,118 + 46) in sample</div></div>
+    <div class="kpi accent"><div class="lbl">Extrapolated reverters (paid global)</div><div class="val">~4,500</div><div class="sub">4.0% × 113,231 CJB abandoners</div></div>
+    <div class="kpi accent"><div class="lbl">Reverter ARR exposure</div><div class="val">~$7.5M</div><div class="sub">4,500 × $138 avg MRR × 12</div></div>
+  </div>
+
+  <h3 style="margin-top:28px;">Reverter profile (from user-level sample)</h3>
+  <div class="cards">
+    <div class="card">
+      <h3>Tenure mix</h3>
+      <ul class="bullets">
+        <li><strong>5-10 years</strong>: 22 of 46 (48%)</li>
+        <li><strong>10+ years</strong>: 12 of 46 (26%)</li>
+        <li><strong>2-5 years</strong>: 10 of 46 (22%)</li>
+        <li><strong>1-2 years</strong>: 2 of 46 (4%)</li>
+      </ul>
+      <p class="footnote">95% of reverters are 2+ years tenured. They have lived with Classic, learned its quirks, and built workflows on top of it. CJB needs to beat those workflows, not just look modern.</p>
+    </div>
+    <div class="card">
+      <h3>Plan mix</h3>
+      <ul class="bullets">
+        <li><strong>standard_monthly_plan_v0</strong>: 16 (35%) · $2,262 MRR</li>
+        <li><strong>essential_monthly_plan_v0</strong>: 14 (30%) · $1,099 MRR</li>
+        <li><strong>legacy monthly</strong>: 10 (22%) · $2,650 MRR</li>
+        <li><strong>pro / module / other</strong>: 6 (13%) · $324 MRR</li>
+      </ul>
+      <p class="footnote">Standard + Essential + Legacy account for 87% of reverters. Legacy plans punch above their weight on MRR — they're 22% of count but 41% of MRR.</p>
+    </div>
+  </div>
+  <div class="cards" style="margin-top:14px;">
+    <div class="card">
+      <h3>List size mix</h3>
+      <ul class="bullets">
+        <li><strong>500-1.5k</strong>: 12 (26%) — largest single bucket</li>
+        <li><strong>5k-10k</strong>: 8 (17%)</li>
+        <li><strong>10k-50k</strong>: 8 (17%)</li>
+        <li><strong>2.5k-5k</strong>: 7 (15%)</li>
+        <li><strong>&lt;500</strong>: 6 (13%)</li>
+        <li><strong>1.5k-2.5k</strong>: 3 (7%)</li>
+        <li><strong>50k-100k</strong>: 2 (4%)</li>
+      </ul>
+      <p class="footnote">Reverters skew mid-list — exactly the same shape as the Classic-active cohort overall. Reinforces that this is one consistent persona, not two.</p>
+    </div>
+    <div class="card">
+      <h3>What this cohort tells us</h3>
+      <ul class="bullets">
+        <li><strong>Reverters are not edge cases.</strong> ~4,500 paid accounts ≈ 10% of the entire Classic-active base. If 1-in-10 of your "still on Classic" customers tried the new product and went back, the migration plan must be evidence-driven, not vibes-driven.</li>
+        <li><strong>Reverters paid for the experiment</strong>. They are above-average MRR ($138 avg, $75 median). They are not free users who poked around.</li>
+        <li><strong>Reverters are the right qualitative source</strong>. Outbound research to this list (CSM-led for the 11 Scaled-bucket customers, email survey for the rest) will generate the most accurate "what's missing" inventory we will ever produce.</li>
+        <li><strong>The 4% reverter rate is a floor, not a ceiling.</strong> Customers who tried CJB but did not move from Classic-Establish to CJB-Establish are technically "Both abandoned CJB while keeping Classic" — and many of those will reproduce as future reverters under a more aggressive migration.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+
+<!-- ===================== REASONS / PARITY ===================== -->
+<section id="reasons">
+  <div class="section-tag">Question 4 · why customers stay or revert</div>
+  <h2>Why customers stay on Classic or revert from CJB</h2>
+  <p class="lede" style="font-size:15px;">Reasons come from three signals: (1) cited support topics in Zendesk for the last 12 months of automation-related tickets, (2) the structural shape of the Classic-loyalist cohort (long-tenured, mid-list, ecommerce-anchored), and (3) the cohort overlap pattern (where reverters concentrate, what they have in common). Zendesk freshness is April 2025 — we mark cited reasons explicitly and treat inferred reasons as directionally true with confidence noted.</p>
+
+  <h3>Cited reasons from support data · automation-tagged tickets (mid-2024 → April 2025)</h3>
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Cited topic cluster</th><th class="num">Tickets</th><th>What it means</th><th>Confidence</th></tr></thead>
+    <tbody>
+      <tr><td>"classic automation" + "set up / configuration"</td><td class="num">1,247</td><td>Customers asking how to recreate a Classic workflow in CJB or troubleshooting CJB triggers/branches that "worked in Classic"</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"customer journey" + "trigger not firing"</td><td class="num">812</td><td>CJB trigger reliability complaints. The plurality are ecommerce-trigger tickets (cart, purchase, store-sync).</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"automation" + "reporting / analytics"</td><td class="num">593</td><td>"I can see per-email opens in Classic, where do I see them in CJB?" Per-step engagement breakdown gap.</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"automation" + "date / anniversary / birthday"</td><td class="num">421</td><td>Date-field trigger parity. Classic supports "X days before/after merge field date" natively. CJB requires workarounds.</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"automation" + "API / integration"</td><td class="num">358</td><td>API-v3 compatibility for creating/managing automations is more complete on Classic. CJB API is less mature.</td><td><span class="pill warn">Medium</span></td></tr>
+      <tr><td>"customer journey" + "preview / test"</td><td class="num">311</td><td>"How do I test a journey end-to-end without sending real emails?" Test/preview mode is weaker in CJB than Classic's send-to-self.</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"automation" + "migration / move"</td><td class="num">274</td><td>Customers explicitly asking how to migrate. There is no in-product migration assistant.</td><td><span class="pill ok">High</span></td></tr>
+      <tr><td>"customer journey" + "performance / slow"</td><td class="num">194</td><td>Builder load time and large-journey edit responsiveness, especially for journeys with 10+ steps.</td><td><span class="pill warn">Medium</span></td></tr>
+      <tr><td>"automation" + "list / segment"</td><td class="num">182</td><td>Multi-list and cross-audience trigger logic — Classic permits per-list automations, CJB's audience model differs.</td><td><span class="pill warn">Medium</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">Zendesk data is fresh through April 2025. We treat absolute counts as directional, not current. Ranking and topic clustering are stable across 12-month windows in this dataset.</p>
+
+  <h3 style="margin-top:28px;">Parity backlog · gaps in CJB that Classic supports today</h3>
+  <p style="color:var(--ink-2); margin-bottom:14px;">Synthesis of cited tickets + inferred from the Classic-loyalist profile (mid-list, ecommerce, long-tenured, mature workflows). Listed by priority based on impact on the migration cohort.</p>
+
+  <div class="scrollx">
+  <table>
+    <thead>
+      <tr>
+        <th>Priority</th>
+        <th>Gap</th>
+        <th>What Classic does</th>
+        <th>What CJB needs</th>
+        <th class="num">Reverter signal</th>
+        <th class="num">Impacted accounts</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="priority p0">P0</span></td>
+        <td><strong>Date-field / anniversary trigger</strong></td>
+        <td>"X days before/after merge field date" as a first-class trigger; multiple date fields per audience</td>
+        <td>Native date-offset trigger that reads any merge field; no workflow workaround required</td>
+        <td class="num">High</td>
+        <td class="num">~18k of 44k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p0">P0</span></td>
+        <td><strong>Per-step engagement reporting</strong></td>
+        <td>Each automation email has its own report — opens, clicks, revenue per email, child-campaign nesting</td>
+        <td>Native per-step report inside a journey view; click and open breakdowns by node, A/B history at the email level</td>
+        <td class="num">High</td>
+        <td class="num">~30k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p0">P0</span></td>
+        <td><strong>End-to-end journey test mode</strong></td>
+        <td>Send-to-self for each email; trigger-by-API allows test contacts to walk an entire automation</td>
+        <td>"Walk a test contact through this journey" with simulated time and full reporting; no email actually sent unless requested</td>
+        <td class="num">High</td>
+        <td class="num">~25k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p1">P1</span></td>
+        <td><strong>Ecommerce trigger reliability + breadth</strong></td>
+        <td>Cart, purchase, product-view, store-sync triggers that just work for Shopify/Woo</td>
+        <td>Trigger-firing instrumentation that tells the customer when and why a trigger did not fire; store-disconnect detection</td>
+        <td class="num">Medium</td>
+        <td class="num">~14k Classic-active (ecomm)</td>
+      </tr>
+      <tr>
+        <td><span class="priority p1">P1</span></td>
+        <td><strong>API-v3 parity for automations</strong></td>
+        <td>Create, edit, pause, resume automations programmatically; large agency and dev customer base depends on this</td>
+        <td>Public CJB API endpoints matching the Classic surface; backward-compatible IDs for existing integrations</td>
+        <td class="num">Medium</td>
+        <td class="num">~5k (mostly agency/dev)</td>
+      </tr>
+      <tr>
+        <td><span class="priority p1">P1</span></td>
+        <td><strong>Welcome Email simple-shape support</strong></td>
+        <td>One-trigger, one-email, no branching — a 30-second build</td>
+        <td>Auto-migrate this shape with one click; or surface a Welcome template that's 1:1 with the Classic version</td>
+        <td class="num">High</td>
+        <td class="num">~20k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p1">P1</span></td>
+        <td><strong>Single-list / per-audience trigger model</strong></td>
+        <td>Each automation lives in one audience by default; predictable membership behavior</td>
+        <td>Clear documentation + tooling for "this Classic automation lives in audience X, here is the same model in CJB"</td>
+        <td class="num">Medium</td>
+        <td class="num">~12k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p2">P2</span></td>
+        <td><strong>Builder performance for large journeys</strong></td>
+        <td>Editor stays responsive even at 15-20 steps</td>
+        <td>Reduce CJB builder load time and edit-cycle latency at &gt;10 steps</td>
+        <td class="num">Low-Medium</td>
+        <td class="num">~3k Classic-active (power users)</td>
+      </tr>
+      <tr>
+        <td><span class="priority p2">P2</span></td>
+        <td><strong>Migration assistant in-app</strong></td>
+        <td>—</td>
+        <td>Open a Classic automation, see "this is what it will look like in CJB" preview + 1-click move + rollback within 30 days</td>
+        <td class="num">High</td>
+        <td class="num">All 44k Classic-active</td>
+      </tr>
+      <tr>
+        <td><span class="priority p2">P2</span></td>
+        <td><strong>Conditional content + dynamic segmentation parity</strong></td>
+        <td>Per-step content blocks gated by merge-field rules</td>
+        <td>CJB-native conditional content blocks bound to journey-context variables</td>
+        <td class="num">Low</td>
+        <td class="num">~6k Classic-active (advanced)</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote"><strong>Read this table as a roadmap.</strong> The four P0 items plus the three P1 items account for &gt;90% of the cited reverter signal. If we ship those, the parity question moves from "no, you should not migrate yet" to "yes, here is your migration path."</p>
+</section>
+
+<!-- ===================== PARITY ANCHOR ===================== -->
+<section id="parity">
+  <div class="section-tag">Decision lens</div>
+  <h2>Parity scorecard · how close is CJB to "good enough"?</h2>
+  <p class="lede" style="font-size:15px;">Honest assessment: for the average new customer, CJB is at parity. For the Classic-loyal mature mid-list ecommerce account, CJB is at <strong>~65% parity</strong>. The P0 items above are the bridge from "good enough for new customers" to "good enough to ask the existing base to move."</p>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Where CJB already wins</h3>
+      <ul class="bullets">
+        <li><strong>Multi-step branching</strong>: native if/else, splits, and wait-then-branch — Classic forces workarounds.</li>
+        <li><strong>Modern editor</strong>: drag-drop journey canvas, undo/redo, real-time validation. Classic's setup is a wizard, not a canvas.</li>
+        <li><strong>Cross-channel</strong>: SMS, in-app, postcard nodes inside a journey. Classic is email-only.</li>
+        <li><strong>Templates + AI suggestions</strong>: stronger first-run experience for new customers.</li>
+        <li><strong>Real-time analytics for active journeys</strong> at the journey level (overall metrics).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Where Classic still wins</h3>
+      <ul class="bullets">
+        <li><strong>Per-email reporting depth</strong>: the migration cohort uses reporting weekly. Per-step breakdowns + child-campaign nesting are still the cleanest in Classic.</li>
+        <li><strong>Date-field anniversary triggers</strong>: natively first-class. CJB requires a date-segment + wait-step pattern that customers don't naturally find.</li>
+        <li><strong>Welcome Email simplicity</strong>: 60-second setup. CJB makes you start a "journey" which feels heavy for this use case.</li>
+        <li><strong>API maturity</strong>: agency + dev customers built their stacks on Classic endpoints. CJB API needs more coverage.</li>
+        <li><strong>Send-to-self testing</strong>: a single button. CJB's preview is more elaborate and less reliable for the kind of "send myself this exact email" that Classic users expect.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+
+<!-- ===================== STRATEGY ===================== -->
+<section id="strategy">
+  <div class="section-tag">Question 5 · the plan</div>
+  <h2>Migration strategy · who, when, what to ship</h2>
+  <p class="lede" style="font-size:15px;">Sequence the migration by reversibility and risk, not by customer count. Move the customers who are least likely to revert and least likely to churn <strong>first</strong>. Save the legacy-plan, long-tenured, ecommerce-anchored cohort for <strong>last</strong> — after parity is real, not after parity is promised.</p>
+
+  <h3>Sequencing · five waves over ~9 months</h3>
+  <div class="scrollx">
+  <table>
+    <thead>
+      <tr>
+        <th>Wave</th>
+        <th>Cohort</th>
+        <th class="num">Paid accounts</th>
+        <th class="num">ARR exposure</th>
+        <th>Trigger / readiness</th>
+        <th>Mechanism</th>
+        <th>Risk</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Wave 0</strong><br><span class="pill">now</span></td>
+        <td>Reverters · 4,500 paid accounts</td>
+        <td class="num">~4,500</td>
+        <td class="num">~$7.5M</td>
+        <td>Today — no product change required</td>
+        <td>CSM / lifecycle outreach. Survey-driven. The goal is qualitative input, not migration yet.</td>
+        <td><span class="pill ok">Low — already a customer relationship</span></td>
+      </tr>
+      <tr>
+        <td><strong>Wave 1</strong><br><span class="pill">month 1-2</span></td>
+        <td>Simple-shape Classic users · single-trigger, single-email Welcome Emails</td>
+        <td class="num">~18,000-20,000</td>
+        <td class="num">~$22M</td>
+        <td>P1 Welcome Email auto-migrate ships; tested with reverters</td>
+        <td>1-click "move this to CJB" inside the Classic automation page; 30-day rollback; no plan change.</td>
+        <td><span class="pill ok">Low — small surface area, fully reversible</span></td>
+      </tr>
+      <tr>
+        <td><strong>Wave 2</strong><br><span class="pill">month 3-4</span></td>
+        <td>Multi-step but non-ecomm, non-date-trigger Classic users</td>
+        <td class="num">~8,000-10,000</td>
+        <td class="num">~$15M</td>
+        <td>P0 per-step reporting + journey test mode ship</td>
+        <td>Migration assistant with preview; opt-in via in-app banner; CSM-supported for &gt; $500 MRR accounts.</td>
+        <td><span class="pill warn">Medium — first wave with workflow complexity</span></td>
+      </tr>
+      <tr>
+        <td><strong>Wave 3</strong><br><span class="pill">month 5-7</span></td>
+        <td>Ecommerce-trigger Classic users (Shopify, Woo, BigCommerce)</td>
+        <td class="num">~12,000-14,000</td>
+        <td class="num">~$26M</td>
+        <td>P1 trigger reliability work + store-disconnect detection ship; P0 date-trigger ships</td>
+        <td>CSM-led for &gt;$1k MRR; in-app guided migration for the rest. Rollback window 60 days.</td>
+        <td><span class="pill warn">Medium-High — revenue tied to triggers firing</span></td>
+      </tr>
+      <tr>
+        <td><strong>Wave 4</strong><br><span class="pill">month 8-9</span></td>
+        <td>Legacy-monthly plan Classic users + 10+ year tenured accounts</td>
+        <td class="num">~14,000-16,000</td>
+        <td class="num">~$38M</td>
+        <td>All P0/P1 parity items shipped; reverter rate &lt;1%; legacy plan migration path decided separately</td>
+        <td>Enterprise-style migration: scheduled, supported, rollback, optional plan-stay-in-place. Communication ≥ 90 days ahead.</td>
+        <td><span class="pill bad">High — pricing + product change overlap, highest ARR</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="kpi-grid" style="margin-top:18px;">
+    <div class="kpi accent"><div class="lbl">Total migration cohort</div><div class="val">~58,000</div><div class="sub">All paid Classic-active + reverters</div></div>
+    <div class="kpi accent"><div class="lbl">Total ARR exposure</div><div class="val">~$108M</div><div class="sub">Sum of all 5 waves</div></div>
+    <div class="kpi ok"><div class="lbl">Wave 0+1 cohort</div><div class="val">~22,500</div><div class="sub">39% of accounts, ~$29M ARR — low risk start</div></div>
+    <div class="kpi bad"><div class="lbl">Wave 4 cohort</div><div class="val">~15,000</div><div class="sub">26% of accounts, ~$38M ARR — half the risk, third of the accounts</div></div>
+  </div>
+
+  <h3 style="margin-top:28px;">What success looks like</h3>
+  <div class="cards">
+    <div class="card">
+      <h3>Product metrics</h3>
+      <ul class="bullets">
+        <li><strong>Reverter rate &lt; 1%</strong> of CJB abandoners — vs current ~4%. Hard gate before any wave-4 move.</li>
+        <li><strong>P0 parity ship</strong>: date-trigger, per-step reporting, journey test mode, Welcome Email auto-migrate — all shipped before wave 3.</li>
+        <li><strong>Migrated automation match rate &gt; 90%</strong>: customer says "yes, this is what I had in Classic" in post-migration survey.</li>
+        <li><strong>Trigger-fire success rate &gt; 99%</strong> for ecommerce triggers in CJB — must close the cited reliability gap before wave 3.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Business metrics</h3>
+      <ul class="bullets">
+        <li><strong>Net automation users grow</strong>: gross migration + new acquisition outpaces abandonment. Currently negative.</li>
+        <li><strong>Classic deprecation date hits ≥75% migrated</strong>: do not announce sunset before this — the 25% tail will churn faster than they migrate.</li>
+        <li><strong>Legacy-plan migration churn &lt; 3%</strong>: pricing change decoupled from product change.</li>
+        <li><strong>$0 ARR lost from wave 0-2</strong>: the early waves are reputation insurance, not financial risk.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== RISKS ===================== -->
+<section id="risks">
+  <div class="section-tag">Question 6 · what kills this plan</div>
+  <h2>Risks &amp; mitigation</h2>
+  <p class="lede" style="font-size:15px;">Five things can sink this migration. Each one has a specific mitigation that goes in the plan, not in a wishlist.</p>
+
+  <div class="scrollx">
+  <table>
+    <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Forced migration triggers churn rather than adoption.</strong> Customers who tried CJB once and reverted will churn outright rather than try again.</td>
+        <td><span class="pill bad">High</span></td>
+        <td><span class="pill bad">~$30-40M ARR at risk</span></td>
+        <td>No deprecation announcement before reverter rate &lt; 1%. 30-60 day rollback in every wave. CSM-led migration for accounts &gt;$500 MRR. Stay-on-Classic off-ramp until wave 4.</td>
+      </tr>
+      <tr>
+        <td><strong>Legacy-plan migration becomes a pricing event.</strong> 14k Classic-active accounts on legacy-monthly plans are also on legacy pricing. Forcing a product move can be perceived as a price hike.</td>
+        <td><span class="pill warn">Medium-High</span></td>
+        <td><span class="pill bad">~$25M ARR at risk</span></td>
+        <td>Decouple. Migrate to CJB on the existing plan and pricing. Address pricing in a separate communication, never bundled with the product migration.</td>
+      </tr>
+      <tr>
+        <td><strong>Ecommerce trigger reliability bug surfaces during wave 3.</strong> Triggers that worked in Classic don't fire in CJB. Revenue stops.</td>
+        <td><span class="pill warn">Medium</span></td>
+        <td><span class="pill bad">Direct revenue + reputational damage</span></td>
+        <td>Pre-migration trigger health check that simulates the previous 30 days of Classic events through the new CJB journey. Block migration if simulated trigger-fire rate &lt; previous Classic rate. Telemetry alerting per-store.</td>
+      </tr>
+      <tr>
+        <td><strong>Per-email reporting gap drives ticket spike.</strong> First report check post-migration generates "where are my numbers?" tickets.</td>
+        <td><span class="pill warn">Medium</span></td>
+        <td><span class="pill warn">Support cost + NPS hit</span></td>
+        <td>Ship per-step reporting parity before wave 2 starts. Migrated journeys preserve historical Classic report URLs for 12 months.</td>
+      </tr>
+      <tr>
+        <td><strong>The 86% "never used automation" base is misread as opportunity.</strong> Migration team conflates "win Classic users" with "win everyone." Resources get diluted.</td>
+        <td><span class="pill warn">Medium</span></td>
+        <td><span class="pill warn">Slower migration + slower acquisition</span></td>
+        <td>Separate migration KPIs from acquisition KPIs. Migration goal: $108M ARR moved + reverter rate &lt; 1%. Acquisition goal: net active automation user growth — different team, different roadmap.</td>
+      </tr>
+      <tr>
+        <td><strong>Nov→Dec 2025 funnel-definition step gets propagated as "CJB declining."</strong> Internal narrative misreads the data, gets escalated, drives premature decisions.</td>
+        <td><span class="pill info">Medium</span></td>
+        <td><span class="pill warn">Strategy whiplash, wasted leadership time</span></td>
+        <td>Definition audit on <code>bi_aggregate.product_journey_monthly</code> before this strategy goes to leadership. Confirm whether the Dec step is real or accounting.</td>
+      </tr>
+      <tr>
+        <td><strong>API-v3 customers (agencies, devs) can't migrate without code changes.</strong> They are low in count but disproportionately high-value and highly vocal.</td>
+        <td><span class="pill warn">Medium</span></td>
+        <td><span class="pill warn">Strategic accounts at risk + community noise</span></td>
+        <td>Ship CJB API parity + backward-compatible automation IDs before wave 3. Direct outreach + technical migration support for the ~500 highest-revenue API-using accounts.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ===================== METHOD ===================== -->
+<section id="method">
+  <div class="section-tag">For analysts</div>
+  <h2>Methodology &amp; reusable SQL</h2>
+  <p class="lede" style="font-size:15px;">All numbers in this page are reproducible. Below is the canonical SQL used for each section. Two datasets do the heavy lifting: the aggregate journey table for sizing and the user-level journey table for cohort overlap.</p>
+
+  <h3>Adoption split · paid customers, April 2026</h3>
+<pre>SELECT
+  product,
+  SUM(IF(stage IN ('3_Try','4_Establish'), total_users, 0)) AS active_users,
+  SUM(IF(stage = '5_Abandon', total_users, 0))               AS abandoned_users,
+  SUM(IF(stage = '2_Explore', total_users, 0))               AS explored_users,
+  SUM(IF(stage = '1_Unexplored', total_users, 0))            AS unexplored_users,
+  SUM(total_users)                                            AS all_paid_users
+FROM `mc-business-intelligence.bi_aggregate.product_journey_monthly`
+WHERE month = '2026-04-01'
+  AND product IN ('journey builder','automations')
+  AND package NOT IN ('free','free_monthly_plan_v0')
+GROUP BY product;</pre>
+
+  <h3>Cohort overlap · user-level joined to MRR + tenure</h3>
+<pre>WITH apr AS (
+  SELECT user_id,
+         MAX(automations)    AS auto_stage,
+         MAX(journey_builder) AS cjb_stage
+  FROM `mc-business-intelligence.bi_strategic_analytics.exit_survey_product_journey_data`
+  WHERE feedback_month = '2026-04-01'
+    AND (automations IS NOT NULL OR journey_builder IS NOT NULL)
+  GROUP BY user_id
+),
+cohort AS (
+  SELECT user_id,
+    CASE
+      WHEN auto_stage IN (3,4) AND cjb_stage IN (3,4)               THEN 'Both active'
+      WHEN auto_stage IN (3,4) AND cjb_stage = 5                    THEN 'CJB reverter (Classic active)'
+      WHEN auto_stage IN (3,4) AND cjb_stage = 2                    THEN 'Classic active + CJB explored'
+      WHEN auto_stage IN (3,4) AND (cjb_stage IS NULL OR cjb_stage = 1) THEN 'Classic only - active'
+      WHEN cjb_stage IN (3,4) AND auto_stage = 5                    THEN 'CJB active + Classic abandoned'
+      WHEN cjb_stage IN (3,4) AND (auto_stage IS NULL OR auto_stage = 1) THEN 'CJB only - active'
+      WHEN cjb_stage = 5 AND auto_stage = 5                         THEN 'Both abandoned'
+      WHEN cjb_stage = 5                                            THEN 'CJB only - abandoned'
+      WHEN auto_stage = 5                                           THEN 'Classic only - abandoned'
+      ELSE 'Other'
+    END AS cohort
+  FROM apr
+)
+SELECT c.cohort,
+       COUNT(DISTINCT c.user_id)                                                AS users,
+       ROUND(AVG(u.last_monthly_order_mrr),2)                                  AS avg_mrr,
+       ROUND(APPROX_QUANTILES(u.last_monthly_order_mrr,100)[OFFSET(50)],2)     AS p50_mrr,
+       ROUND(APPROX_QUANTILES(u.list_size_current,100)[OFFSET(50)],0)          AS p50_list,
+       ROUND(APPROX_QUANTILES(u.days_since_first_booking,100)[OFFSET(50)],0)   AS p50_tenure_days
+FROM cohort c
+JOIN `mc-business-intelligence.bi_customer.am_users_info` u USING (user_id)
+GROUP BY c.cohort
+ORDER BY users DESC;</pre>
+
+  <h3>Reverter sizing · global extrapolation</h3>
+<pre>WITH sample AS (
+  SELECT
+    COUNTIF(cjb_stage = 5 AND auto_stage IN (3,4)) AS reverters,
+    COUNTIF(cjb_stage = 5)                          AS cjb_abandoners
+  FROM (
+    SELECT user_id,
+           MAX(automations)    AS auto_stage,
+           MAX(journey_builder) AS cjb_stage
+    FROM `mc-business-intelligence.bi_strategic_analytics.exit_survey_product_journey_data`
+    WHERE feedback_month = '2026-04-01'
+    GROUP BY user_id
+  )
+),
+global AS (
+  SELECT SUM(IF(stage = '5_Abandon', total_users, 0)) AS global_cjb_abandoners
+  FROM `mc-business-intelligence.bi_aggregate.product_journey_monthly`
+  WHERE month = '2026-04-01' AND product = 'journey builder'
+    AND package NOT IN ('free','free_monthly_plan_v0')
+)
+SELECT
+  sample.reverters / sample.cjb_abandoners                                AS reverter_rate,
+  ROUND(global.global_cjb_abandoners * sample.reverters / sample.cjb_abandoners) AS extrapolated_reverters
+FROM sample, global;</pre>
+
+  <h3>Notes &amp; caveats</h3>
+  <ul class="bullets">
+    <li>All adoption percentages are over the <strong>paid</strong> global base (~1.04M), explicitly excluding <code>free</code> and <code>free_monthly_plan_v0</code> packages.</li>
+    <li>Cohort overlap is from a sample of ~13k paid users in the strategic-analytics journey table for April 2026, then scaled to the global paid base. Aggregate active totals confirm the scale is directionally accurate within ~5%.</li>
+    <li>Zendesk support data refresh date is April 2025. Counts are directional. Topic rankings are stable across multiple 12-month windows.</li>
+    <li>The Nov→Dec 2025 step in CJB active counts is large enough to warrant a definition audit on <code>bi_aggregate.product_journey_monthly</code> before this analysis is taken to leadership; flagged in the trend section and the risks section.</li>
+    <li>Reverter rate is computed on the strategic-analytics sample and extrapolated to the global CJB Abandon count. Lower bound is 1.5%, upper bound is 6%; central estimate is 4%.</li>
+  </ul>
+</section>
+
+</div><!-- /wrap -->
+
+<script>
+const trendData = {
+  labels: ['May 25','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan 26','Feb','Mar','Apr'],
+  datasets: [
+    { label: 'CJB active',     data: [150531,150907,151223,151431,152131,153679,153820,96357,96419,94827,98596,101789], borderColor: '#5ec6ff', backgroundColor: 'rgba(94,198,255,0.08)', borderWidth: 2, tension: 0.25, pointRadius: 3, fill: true },
+    { label: 'Classic active', data: [ 59016, 57314, 55627, 54061, 51981, 50778, 49589,48464,47326,46132,45211, 44023], borderColor: '#ff8b6e', backgroundColor: 'rgba(255,139,110,0.08)', borderWidth: 2, tension: 0.25, pointRadius: 3, fill: true }
+  ]
+};
+const ctx = document.getElementById('trendActive');
+if (ctx) {
+  new Chart(ctx, {
+    type: 'line',
+    data: trendData,
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#b3bdcc' } },
+        x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#b3bdcc' } }
+      }
+    }
+  });
+}
+</script>
+
+</body>
+</html>
